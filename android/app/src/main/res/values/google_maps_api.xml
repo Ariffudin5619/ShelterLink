@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Add your Google Maps Android API key here.
+      Replace the placeholder text with your actual API key.
+      For security, do NOT commit your production API key to public repos.
+    -->
+    <string name="google_maps_key">YOUR_API_KEY_HERE</string>
+</resources>

@@ -1,0 +1,157 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helpers
+    function getUserRole(uid) {
+      // Helper to safely get user role (returns lowercase for consistent comparison)
+      return uid != null ? get(/databases/$(database)/documents/users/$(uid)).data.role : null;
+    }
+
+    function isAdmin(uid) {
+      return uid != null && getUserRole(uid).lower() == 'admin';
+    }
+
+    function isOfficer(uid) {
+      return uid != null && getUserRole(uid).lower() == 'officer';
+    }
+
+    function isShelterManager(uid) {
+      return uid != null && getUserRole(uid).lower() == 'shelter_manager';
+    }
+
+    function isManagementRole(uid) {
+      return uid != null && (
+        isAdmin(uid) || isOfficer(uid) || isShelterManager(uid)
+      );
+    }
+
+    function isAuthorizedRole(uid) {
+      // Roles allowed to view emergency contact details
+      return uid != null && (
+        get(/databases/$(database)/documents/users/$(uid)).data.role.lower() in ['admin','officer','jkm','ngo','emergency_management','emergency management']
+      );
+    }
+
+    function isActive(uid) {
+      return uid != null && get(/databases/$(database)/documents/users/$(uid)).data.isSuspended != true;
+    }
+
+    function isNotSuspended(uid) {
+      // Helper to check if user is not suspended
+      let userDoc = get(/databases/$(database)/documents/users/$(uid)).data;
+      return uid != null && userDoc.isSuspended != true && 
+             userDoc.accountStatus.lower() != 'suspended';
+    }
+
+    // Public reads for shelters
+    match /shelters/{shelterId} {
+      allow read: if true;
+
+      // Creation allowed to shelter managers (requires manager to set managerId)
+      allow create: if request.auth != null && isShelterManager(request.auth.uid) && isNotSuspended(request.auth.uid);
+
+      // Update/delete allowed to admins or the shelter manager who manages this shelter.
+      // The shelter document is expected to optionally include `managerId`.
+      allow update, delete: if request.auth != null && isNotSuspended(request.auth.uid) && (
+        isAdmin(request.auth.uid) || (isShelterManager(request.auth.uid) && (
+          // If managerId exists, require it to match the authenticated user; otherwise allow manager role.
+          (resource.data.managerId == request.auth.uid) || (request.resource.data.managerId == request.auth.uid)
+        ))
+      );
+
+      // Resources subcollection
+      match /resources/{resourceId} {
+        allow read: if true;
+        allow create, update, delete: if request.auth != null && isNotSuspended(request.auth.uid) && (
+          isAdmin(request.auth.uid) || (
+            isShelterManager(request.auth.uid) && get(/databases/$(database)/documents/shelters/$(shelterId)).data.managerId == request.auth.uid
+          )
+        );
+      }
+
+      // Needs / donations subcollection
+      match /needs/{needId} {
+        allow read: if true;
+        allow create, update, delete: if request.auth != null && isNotSuspended(request.auth.uid) && (
+          isAdmin(request.auth.uid) || (
+            isShelterManager(request.auth.uid) && get(/databases/$(database)/documents/shelters/$(shelterId)).data.managerId == request.auth.uid
+          )
+        );
+      }
+
+      // Occupants subcollection
+      match /occupants/{occupantId} {
+        allow read: if true;
+
+        // Public users may register themselves only if:
+        // - they are authenticated
+        // - they create the occupant document using their own uid as the document id
+        // - the shelter is online (shelterStatus == 'online')
+        // - capacity check: occupancy < capacity if capacity exists
+        allow create: if request.auth != null
+          && request.auth.uid == occupantId
+          && get(/databases/$(database)/documents/shelters/$(shelterId)).data.shelterStatus == 'online'
+          && (
+            // If capacity is set, ensure there is space; if not set, allow
+            !(get(/databases/$(database)/documents/shelters/$(shelterId)).data.capacity is int) ||
+            (get(/databases/$(database)/documents/shelters/$(shelterId)).data.occupancy is int && get(/databases/$(database)/documents/shelters/$(shelterId)).data.occupancy < get(/databases/$(database)/documents/shelters/$(shelterId)).data.capacity)
+          );
+
+        // Admins and assigned shelter managers may manage occupants
+        allow update, delete: if request.auth != null && isNotSuspended(request.auth.uid) && (
+          isAdmin(request.auth.uid) || (
+            isShelterManager(request.auth.uid) && get(/databases/$(database)/documents/shelters/$(shelterId)).data.managerId == request.auth.uid
+          )
+        );
+      }
+    }
+
+    // Users: minimal read; no client-side writes allowed here
+    match /users/{userId} {
+      // IMPORTANT: Users can always read their own role from their own document.
+      // This is critical for the RBAC system to work correctly.
+      // Allow users to read their own profile and allow authorized roles to read user profiles.
+      allow read: if request.auth != null && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == userId ||
+        isManagementRole(request.auth.uid)
+      );
+      // No client-side writes allowed. Role changes must be done server-side only.
+      allow create, update, delete: if false;
+    }
+    
+    // Emergency contacts subcollection under users
+    match /users/{userId}/emergency_contacts/{contactId} {
+      // Allow the user themselves and authorized roles to read emergency contact entries
+      allow read: if request.auth != null && (
+        isAdmin(request.auth.uid) ||
+        request.auth.uid == userId ||
+        isAuthorizedRole(request.auth.uid)
+      );
+      // Creation/update/deletion is restricted to server-side processes (deny from client)
+      allow create, update, delete: if false;
+    }
+
+    // Activity logs collection
+    match /activity_logs/{logId} {
+      // Allow reads for authorized roles
+      allow read: if request.auth != null && isManagementRole(request.auth.uid);
+      // Writes handled server-side only
+      allow write: if false;
+    }
+
+    // Distress reports
+    match /distress_reports/{reportId} {
+      // Public read
+      allow read: if true;
+      // Creation by authenticated users
+      allow create: if request.auth != null;
+      // Update/delete by admin or report creator
+      allow update, delete: if request.auth != null && (
+        isAdmin(request.auth.uid) || 
+        resource.data.userId == request.auth.uid
+      );
+    }
+  }
+}

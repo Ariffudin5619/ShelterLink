@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "996942372111",
+    "project_id": "wdrc-1dfa2",
+    "storage_bucket": "wdrc-1dfa2.firebasestorage.app",
+    "firebase_url": "https://wdrc-1dfa2-default-rtdb.asia-southeast1.firebasedatabase.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:996942372111:android:5b3b8c5abcc844b36cf27a",
+        "android_client_info": {
+          "package_name": "com.WDRC.drc"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAG16V-yr0-3_KlVSH5pdGxA7iMP2NireE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

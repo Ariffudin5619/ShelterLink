@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120">
+  <defs>
+    <linearGradient id="g" x1="0" x2="1">
+      <stop offset="0" stop-color="#43A5F5"/>
+      <stop offset="1" stop-color="#0B79D0"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="120" rx="16" fill="none" />
+  <g transform="translate(24,12)">
+    <circle cx="40" cy="40" r="36" fill="url(#g)" />
+    <text x="92" y="50" font-family="Poppins, Arial, sans-serif" font-size="36" fill="#0b2b3a" font-weight="700">ShelterLink</text>
+  </g>
+</svg>
